@@ -1,69 +1,259 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import React, { useState, useEffect } from "react";
+import { TravelMode, TravelPackage, AiGeneratedItinerary } from "@/types/travel";
+import { Header } from "@/components/common/Header";
+import { Footer } from "@/components/common/Footer";
+import { TraditionalView } from "@/components/traditional/TraditionalView";
+import { AiView } from "@/components/ai/AiView";
+import { TripDetailModal } from "@/components/common/TripDetailModal";
+import { BookingModal } from "@/components/common/BookingModal";
+import { SavedTripsDrawer } from "@/components/common/SavedTripsDrawer";
+import { FloatingModePill } from "@/components/common/FloatingModePill";
+import { TRAVEL_PACKAGES } from "@/data/packages";
+
+export default function HomePage() {
+  const [currentMode, setCurrentMode] = useState<TravelMode>("traditional");
+  
+  // Modals & drawers state
+  const [detailPackage, setDetailPackage] = useState<TravelPackage | null>(null);
+  const [isDetailOpen, setIsDetailOpen] = useState(false);
+
+  const [bookingPackage, setBookingPackage] = useState<TravelPackage | null>(null);
+  const [bookingAiPlan, setBookingAiPlan] = useState<AiGeneratedItinerary | null>(null);
+  const [preselectedBatch, setPreselectedBatch] = useState<string>("");
+  const [isBookingOpen, setIsBookingOpen] = useState(false);
+
+  const [isSavedDrawerOpen, setIsSavedDrawerOpen] = useState(false);
+
+  // Saved items (in memory & localStorage)
+  const [savedPackageIds, setSavedPackageIds] = useState<string[]>([]);
+  const [savedAiPlans, setSavedAiPlans] = useState<AiGeneratedItinerary[]>([]);
+
+  // AI prompt bridge
+  const [aiPrefilledPrompt, setAiPrefilledPrompt] = useState<string | null>(null);
+
+  // Load saved items from localStorage on mount
+  useEffect(() => {
+    try {
+      const storedPackages = localStorage.getItem("panchi_saved_packages");
+      if (storedPackages) {
+        setSavedPackageIds(JSON.parse(storedPackages));
+      }
+      const storedAiPlans = localStorage.getItem("panchi_saved_ai_plans");
+      if (storedAiPlans) {
+        setSavedAiPlans(JSON.parse(storedAiPlans));
+      }
+      // Check query param e.g. ?mode=ai
+      if (typeof window !== "undefined") {
+        const urlParams = new URLSearchParams(window.location.search);
+        const modeParam = urlParams.get("mode");
+        if (modeParam === "ai" || modeParam === "traditional") {
+          setCurrentMode(modeParam as TravelMode);
+        }
+      }
+    } catch {
+      // LocalStorage access fallback
+    }
+  }, []);
+
+  // Update mode with smooth scroll to top if needed
+  const handleModeChange = (newMode: TravelMode) => {
+    setCurrentMode(newMode);
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
+
+  // Toggle saving a traditional package
+  const handleToggleSavePackage = (pkg: TravelPackage) => {
+    let updated: string[];
+    if (savedPackageIds.includes(pkg.id)) {
+      updated = savedPackageIds.filter((id) => id !== pkg.id);
+    } else {
+      updated = [...savedPackageIds, pkg.id];
+    }
+    setSavedPackageIds(updated);
+    try {
+      localStorage.setItem("panchi_saved_packages", JSON.stringify(updated));
+    } catch {
+      // Fallback
+    }
+  };
+
+  // Save an AI generated plan
+  const handleSaveAiPlan = (plan: AiGeneratedItinerary) => {
+    const exists = savedAiPlans.some((p) => p.id === plan.id);
+    let updated: AiGeneratedItinerary[];
+    if (exists) {
+      updated = savedAiPlans.filter((p) => p.id !== plan.id);
+    } else {
+      updated = [plan, ...savedAiPlans];
+    }
+    setSavedAiPlans(updated);
+    try {
+      localStorage.setItem("panchi_saved_ai_plans", JSON.stringify(updated));
+    } catch {
+      // Fallback
+    }
+  };
+
+  // Bridge from Traditional Package to AI Mode
+  const handleCustomizePackageWithAi = (pkg: TravelPackage) => {
+    setIsDetailOpen(false);
+    const promptText = `Plan a custom ${pkg.durationDays}-day trip inspired by ${pkg.title} in ${pkg.destination} with similar high altitude/coastal highlights but tailored for a private group with flexible dates.`;
+    setAiPrefilledPrompt(promptText);
+    setCurrentMode("ai");
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
+
+  // Bridge from AI mode to matching Traditional Package
+  const handleSelectMatchingPackage = (pkg: TravelPackage) => {
+    setCurrentMode("traditional");
+    setDetailPackage(pkg);
+    setIsDetailOpen(true);
+  };
+
+  // Open booking modal for package
+  const handleBookPackage = (pkg: TravelPackage, batchDate?: string) => {
+    setBookingPackage(pkg);
+    setBookingAiPlan(null);
+    setPreselectedBatch(batchDate || pkg.upcomingBatches[0]?.startDate || "");
+    setIsBookingOpen(true);
+  };
+
+  // Open booking modal for AI plan
+  const handleBookAiPlan = (plan: AiGeneratedItinerary) => {
+    setBookingPackage(null);
+    setBookingAiPlan(plan);
+    setPreselectedBatch("Flexible / Soon");
+    setIsBookingOpen(true);
+  };
+
+  // Generic Enquiry
+  const handleOpenGeneralEnquiry = () => {
+    setBookingPackage(null);
+    setBookingAiPlan(null);
+    setPreselectedBatch("Flexible");
+    setIsBookingOpen(true);
+  };
+
+  // Look up full package objects for saved list
+  const fullSavedPackages = TRAVEL_PACKAGES.filter((p) => savedPackageIds.includes(p.id));
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
+    <div className="min-h-screen flex flex-col bg-[#faf8f5] text-stone-900 font-sans selection:bg-amber-500 selection:text-white">
+      {/* Global Header */}
+      <Header
+        currentMode={currentMode}
+        onModeChange={handleModeChange}
+        savedTripsCount={savedPackageIds.length + savedAiPlans.length}
+        onOpenSavedTrips={() => setIsSavedDrawerOpen(true)}
+        onOpenEnquiry={handleOpenGeneralEnquiry}
+      />
+
+      {/* Main Content Area */}
+      <main className="flex-1">
+        {currentMode === "traditional" ? (
+          <TraditionalView
+            onSelectPackage={(pkg) => {
+              setDetailPackage(pkg);
+              setIsDetailOpen(true);
+            }}
+            onBookPackage={handleBookPackage}
+            onCustomizeWithAi={handleCustomizePackageWithAi}
+            onSwitchToAi={() => handleModeChange("ai")}
+            savedPackageIds={savedPackageIds}
+            onToggleSave={handleToggleSavePackage}
+          />
+        ) : (
+          <AiView
+            onSwitchToTraditional={() => handleModeChange("traditional")}
+            onBookAiPlan={handleBookAiPlan}
+            onSaveAiPlan={handleSaveAiPlan}
+            isPlanSaved={false}
+            preloadedPrompt={aiPrefilledPrompt}
+            onSelectMatchingPackage={handleSelectMatchingPackage}
+          />
+        )}
       </main>
+
+      {/* Floating Experience Switcher Pill */}
+      <FloatingModePill
+        currentMode={currentMode}
+        onModeChange={handleModeChange}
+      />
+
+      {/* Package Detail Modal */}
+      <TripDetailModal
+        packageData={detailPackage}
+        isOpen={isDetailOpen}
+        onClose={() => {
+          setIsDetailOpen(false);
+          setDetailPackage(null);
+        }}
+        onBookNow={handleBookPackage}
+        onCustomizeWithAi={handleCustomizePackageWithAi}
+        isSaved={detailPackage ? savedPackageIds.includes(detailPackage.id) : false}
+        onToggleSave={handleToggleSavePackage}
+      />
+
+      {/* Booking / Enquiry Modal */}
+      <BookingModal
+        isOpen={isBookingOpen}
+        onClose={() => {
+          setIsBookingOpen(false);
+          setBookingPackage(null);
+          setBookingAiPlan(null);
+        }}
+        selectedPackage={bookingPackage}
+        aiItinerary={bookingAiPlan}
+        preselectedBatch={preselectedBatch}
+      />
+
+      {/* Saved Trips Slide-out Drawer */}
+      <SavedTripsDrawer
+        isOpen={isSavedDrawerOpen}
+        onClose={() => setIsSavedDrawerOpen(false)}
+        savedPackages={fullSavedPackages}
+        savedAiPlans={savedAiPlans}
+        onRemovePackage={(id) => {
+          const updated = savedPackageIds.filter((pId) => pId !== id);
+          setSavedPackageIds(updated);
+          try {
+            localStorage.setItem("panchi_saved_packages", JSON.stringify(updated));
+          } catch {
+            // Fallback
+          }
+        }}
+        onRemoveAiPlan={(id) => {
+          const updated = savedAiPlans.filter((p) => p.id !== id);
+          setSavedAiPlans(updated);
+          try {
+            localStorage.setItem("panchi_saved_ai_plans", JSON.stringify(updated));
+          } catch {
+            // Fallback
+          }
+        }}
+        onSelectPackage={(pkg) => {
+          setCurrentMode("traditional");
+          setDetailPackage(pkg);
+          setIsDetailOpen(true);
+        }}
+        onSelectAiPlan={(_plan) => {
+          setCurrentMode("ai");
+          setAiPrefilledPrompt(`Open saved custom itinerary for ${_plan.destination}`);
+        }}
+      />
+
+      {/* Global Footer */}
+      <Footer
+        currentMode={currentMode}
+        onModeChange={handleModeChange}
+        onOpenEnquiry={handleOpenGeneralEnquiry}
+      />
     </div>
   );
 }
